@@ -1,0 +1,20 @@
+{
+  "heading_offset": 89.9,
+  "teach": {
+    "tag_rel": [
+      -104.35,
+      72.02
+    ],
+    "tag_yaw": -13.6,
+    "turned": -148.6,
+    "cam_rel": [
+      95.8,
+      -126.0
+    ]
+  },
+  "center_off": [
+    -0.0072,
+    0.0459
+  ],
+  "odo_scale": 0.85
+}
