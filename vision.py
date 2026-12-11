@@ -136,15 +136,16 @@ class TopDown:
             self._try_reference(found)
             if not self.ready:
                 return {}
-        tags = {}
-        for tag_id, quad in found:
-            R, t, size = self._pose(tag_id, quad)
-            Rw, pw = self.R0.T @ R, self.R0.T @ (t - self.t0)
-            corners = np.array([self.to_map(pw + Rw @ (c * size)) for c in SQUARE])
-            up = Rw[:, 1]                                             # the tag's "up" edge direction in the map frame
-            tags[tag_id] = dict(xy=self.to_map(pw), angle=math.degrees(math.atan2(-up[1], up[0])),
-                                side=size * MAP_PPM, quad=corners, z=float(pw[2]))
-        return tags
+        return {tag_id: self.tag_from_quad(tag_id, quad) for tag_id, quad in found}
+
+    def tag_from_quad(self, tag_id, quad):
+        """Map pose of one tag from its 4 picture corners (live, or remembered while the camera has not moved)."""
+        R, t, size = self._pose(tag_id, quad)
+        Rw, pw = self.R0.T @ R, self.R0.T @ (t - self.t0)
+        corners = np.array([self.to_map(pw + Rw @ (c * size)) for c in SQUARE])
+        up = Rw[:, 1]                                             # the tag's "up" edge direction in the map frame
+        return dict(xy=self.to_map(pw), angle=math.degrees(math.atan2(-up[1], up[0])),
+                    side=size * MAP_PPM, quad=corners, z=float(pw[2]))
 
     def view(self, frame):
         """The camera image warped to the map (things above the table plane look stretched; tags are drawn exact)."""

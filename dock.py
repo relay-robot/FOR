@@ -71,6 +71,7 @@ def make_topdown(cap, focal=None):
             td = TopDown(camera_matrix(w, h, focal or cal.get("cam_f", C.CAM_F), C.CAM_W), cal.get("cam_k1", C.CAM_K1))
         td.update(frame)
         if td.ready:
+            make_topdown.last = td          # the camera is fixed: later steps of a mission reuse this map
             return td
     sys.exit(f"need the cart tag (ID {C.CART_ID}) and the LeKiwi tag (ID {C.LEKIWI_ID}) in view together at the "
              "start: they fix the map")
@@ -480,6 +481,7 @@ def cmd_run(cap, robot, gui, max_s=None):
                     if st == "ok":
                         lock, state, start_xy, hold_since = cart, "DRIVE", center.copy(), None
                         run_goal, run_act, run_disc = goal, act, disc
+                        robot.last_cart = cart                   # where the cart is, for the drive away later
                         yaw_hold = k["angle"]             # keep the direction it starts in: the tag is visible there
                         print(f"goal {np.linalg.norm(goal - center) / PPM * 100:.0f} cm away, {how}, "
                               + ("table edge found" if table is not None else "TABLE EDGE NOT FOUND: corridor limit only")
@@ -522,6 +524,7 @@ def cmd_run(cap, robot, gui, max_s=None):
                     flip = -wrap(act - k["angle"])                # counter-clockwise positive
                     print(f"in position ({dist * 100:.1f} cm off). Turning {flip:+.0f} deg into the ACT pose, no camera.")
                     turned = turn_blind(cap, robot, flip, cal["odo_scale"])
+                    robot.last_flip = turned                      # mission.py turns back by this after the pick
                     now = robot.now()
                     state, arm_from, arm_t0 = "ARM", robot.read_arm(), now
                     print(f"turned {turned:+.1f} deg (wheel measurement)")
