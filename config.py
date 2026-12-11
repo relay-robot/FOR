@@ -1,16 +1,47 @@
 """All settings for LeKiwi -> pink cart docking. Tune here only."""
 
+import os
+
 # ---- Tags (dictionary DICT_4X4_50, same as the pink cart's path planner) ----
-CART_ID = 10                 # tag on the pink cart
-LEKIWI_ID = 2                # tag on top of the LeKiwi
-OBSTACLE_IDS = (0, 3, 4)     # obstacle tags
+CART_ID = 11                 # tag on the pink car
+LEKIWI_ID = 12               # tag on top of the LeKiwi
+OBSTACLE_IDS = (31, 32, 33)  # obstacle tags
+PARK_ID = 24                 # tag where the LeKiwi parks after dropping the cube
+PARK_STANDOFF_M = 0.0        # 0 = its centre goes onto the tag
+DROP_ID = 22                 # tag standing behind the box
 # Printed side length of the black square, in metres. MEASURE BOTH WITH A RULER: a wrong ratio shifts the dock pose.
-TAG_SIZE_M = {CART_ID: 0.090, LEKIWI_ID: 0.090}   # ESTIMATED from the table width, not measured
+TAG_SIZE_M = {CART_ID: 0.090, LEKIWI_ID: 0.090}   # as printed by make_tags.py
 DEFAULT_TAG_M = 0.12         # every other tag
+REFERENCE_ID = 41            # reference tag for camera 1; camera 2 uses 42 (distance measured by tape)
+REFERENCE2_ID = 42
+TAG_SIZE_M[REFERENCE2_ID] = 0.15
+TAG_SIZE_M[REFERENCE_ID] = 0.15
 OBSTACLE_SCALE = 1.2         # obstacle = tag square enlarged by this factor
 
 # ---- Camera (fixed, looks at the scene from any angle; must not move during a run) ----
-CAM_INDEX = 1                # 0 = laptop camera, 1 = USB camera, 2 = OBS virtual camera (on this PC)
+def _camera_index(name, fallback):
+    """Camera number for a device name. Numbers change when cameras are replugged, names do not. The order of
+    ffmpeg's DirectShow list is the order OpenCV (CAP_DSHOW) numbers them in."""
+    import subprocess
+    try:
+        out = subprocess.run(["ffmpeg", "-hide_banner", "-f", "dshow", "-list_devices", "true", "-i", "dummy"],
+                             capture_output=True, text=True, errors="ignore", timeout=20).stderr
+    except (OSError, subprocess.TimeoutExpired):
+        return fallback
+    names = [line.split('"')[1] for line in out.splitlines() if line.rstrip().endswith("(video)")]
+    if name in names:
+        return names.index(name)
+    if fallback is not None:
+        print(f"WARNING: camera '{name}' not found (cameras: {names}); using number {fallback}")
+    return fallback
+
+
+TOP_CAMERA_NAME = "USB Camera"          # the still camera
+WRIST_CAMERA_NAME = "USB2.0_CAM1"       # the camera on the arm
+CAM_INDEX = _camera_index(TOP_CAMERA_NAME, 0)
+# The policy's "top" view was recorded with a DIFFERENT camera from the tag camera: a low view across the cart.
+POLICY_TOP_NAME = "Intel(R) RealSense(TM) Depth Camera 435i RGB"
+POLICY_TOP_CAM = _camera_index(POLICY_TOP_NAME, None)      # None = not plugged in; never replaced by another camera
 CAM_W, CAM_H = 1920, 1080
 CAM_F = 1300.0               # focal length in pixels at CAM_W. `python dock.py camcal` measures and saves it.
 CAM_K1 = 0.0                 # radial distortion, also set by camcal
@@ -59,7 +90,7 @@ CART_SETTLE_S = 2.0          # cart must be still this long before the LeKiwi st
 CART_STILL_M = 0.015         # ... moving less than this
 CART_MOVED_M = 0.05          # cart moved more than this during a run: stop and start over
 LOST_TIMEOUT_S = 0.6         # LeKiwi tag unseen this long: stop (0.6: the wires on the tag make it drop out often)
-HEIGHT_JUMP_M = 0.04         # LeKiwi tag height over the table changed this much: the 3D poses are wrong -> stop
+HEIGHT_JUMP_M = 0.08         # LeKiwi tag height over the table changed this much: the 3D poses are wrong -> stop
 
 # ---- Final turn without the camera (the arm hides the LeKiwi tag in the ACT pose) ----
 # The LeKiwi slides to its final position sideways, always keeping the side with the tag towards the camera.
@@ -75,3 +106,38 @@ ARM_MOVE_S = 3.0             # time to reach ARM_READY
 ARM_MAX_STEP_DEG = 5.0       # largest joint step per command
 
 CALIB_FILE = "dock_calib.json"   # written by camcal, calibrate and teach
+
+# ---- Pick policy and drop (mission.py) ----
+WREN_REPO = os.environ.get("WREN_REPO", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "wren_train", "wren"))
+WRIST_CAM = _camera_index(WRIST_CAMERA_NAME, 1)
+POLICY_TASK = "Pick up the cube from the cart and hold it in the carry pose"
+RTC_PINNED_STEPS = 4         # Wren: steps of the old plan that the new one must keep (trained for up to 4)
+SUBSTEPS = 3                 # arm targets sent per policy step, interpolated
+POLICY_EXEC_STEPS = (30, 5)  # actions run before looking again: (ACT at 30 Hz, Wren at 10 Hz)
+# From pick_A_2cam_clean (medians over 57 demos).
+ARM_POLICY_START = (-26.9, -81.7, 44.0, 88.0, -90.8, 35.3)
+ARM_CARRY = (-26.1, -81.7, 43.7, 88.0, -90.7, 14.0)
+GRIP_CLOSED_CMD = 8.0        # commanded gripper below this = told to close
+GRIP_GAP = 5.0               # ... and the fingers stay this much more open than told = something is in them
+GRIP_HOLD_MIN = 8.0
+GRIP_OPEN = 40.0
+CARRY_TOL_DEG = 12.0
+PICK_MIN_S = 5.0
+PICK_TIMEOUT_S = 60.0
+DROP_STANDOFF_M = 0.30       # LeKiwi centre to the drop tag when releasing
+PLACE_ID = 23                # ID of the tag inside the box (seen only by the wrist camera)
+PLACE_MIN_SIDE_PX = 18       # smaller detections are noise
+DROP_AIM = (405, 250)         # point in the 640x480 wrist picture where the box tag is brought before releasing
+ARM_LOOK = (-15.1, 4.7, 21.9, 71.1, -87.3, 24.7)   # arm looking down into the box (read from the arm, posed by hand)
+
+# ---- Scripted grab (grab.py) ----
+GRAB_SIZE = 0.9              # go down until the cube looks this big, compared with the demo grabs (higher = lower)
+# corrections applied just before closing:
+GRAB_PAN_OFFSET = 0.0        # degrees; + = further right
+GRAB_REACH_OFFSET = 0.0      # metres; + = further from the base
+GRAB_HEIGHT_OFFSET = 0.0     # metres; - = lower
+
+# ---- Parking with the wrist camera (fallback) ----
+PARK_NEAR_ROW = 330          # tag this low in the 480-row wrist picture = just below the gripper
+PARK_LAST_M = 0.18           # then drive this much further so that the LeKiwi is over it
+PARK_MAX_TRAVEL_M = 0.8
