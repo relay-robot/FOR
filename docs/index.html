@@ -23,7 +23,10 @@
   .nav-button:hover { background:var(--bg-tertiary); border-color:var(--text-primary); transform:translateY(-2px); }
   .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px,1fr)); gap:10px; margin:24px 0; }
   figure { margin:0; }
-  video, img { width:100%; display:block; border-radius:12px; border:2px solid var(--border-color); }
+  video, img { width:100%; height:auto; display:block; border-radius:12px; border:2px solid var(--border-color); }
+  /* every clip keeps its own shape inside a fixed box, so rows line up and nothing is cropped or stretched */
+  .grid video { aspect-ratio:4/3; object-fit:contain; background:#000; }
+  figure.wide video { aspect-ratio:16/9; max-height:80vh; object-fit:contain; background:#000; }
   figcaption { font-size:.9em; color:var(--text-secondary); margin-top:8px; }
   .wide figcaption, figure.wide figcaption { text-align:left; }
   figure.wide { margin:20px 0; }
@@ -64,6 +67,11 @@
   <a class="nav-button" href="#results">&#128202; Results</a>
   <a class="nav-button" href="https://github.com/relay-robot/FOR">&#128193; GitHub</a>
 
+  <figure class="wide" id="full-run">
+    <video src="media/full_run.mp4" poster="media/full_run.jpg" muted loop playsinline controls preload="metadata"></video>
+    <figcaption><b>A full run, 2 minutes.</b> The pink car, the LeKiwi docking, the pick, and the drive to the box.</figcaption>
+  </figure>
+
   <div class="grid" id="videos">
     <figure><video src="media/car.mp4" poster="media/car.jpg" autoplay muted loop playsinline controls></video>
       <figcaption>The pink car driving between its tags</figcaption></figure>
@@ -77,6 +85,10 @@
       <figcaption>Aiming at the cube from close up (2&times;)</figcaption></figure>
     <figure><video src="media/carry.mp4" poster="media/carry.jpg" autoplay muted loop playsinline controls></video>
       <figcaption>Turning with the cube, towards the box (4&times;)</figcaption></figure>
+    <figure><video src="media/drop.mp4" poster="media/drop.jpg" autoplay muted loop playsinline controls preload="metadata"></video>
+      <figcaption>The arm carries the cube over the box (2&times;)</figcaption></figure>
+    <figure><video src="media/box.mp4" poster="media/box.jpg" autoplay muted loop playsinline controls preload="metadata"></video>
+      <figcaption>Aiming over the box</figcaption></figure>
   </div>
 
   <div class="abstract">
