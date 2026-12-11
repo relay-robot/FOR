@@ -24,8 +24,9 @@ import config as car            # noqa: E402  the planner's settings
 # the shared tag numbers (same as make_tags.py); set before the other modules copy them
 car.CAR_ID = car.START_ID = 11
 car.CAR_IDS = (11,)
-car.GOAL_ID = 21
-car.OBSTACLE_IDS = (31, 32, 33)
+# 21 = meeting point, 25 = station. Read here, because the planner modules copy GOAL_ID when they are imported.
+car.GOAL_ID = int(sys.argv[sys.argv.index("--goal") + 1]) if "--goal" in sys.argv else 21
+car.OBSTACLE_IDS = (31, 32, 33, 12)                       # 12 = the LeKiwi: the car must not drive into it
 car.USED_IDS = car.CAR_IDS + (car.GOAL_ID,) + car.OBSTACLE_IDS
 
 from car_link import CarLink, CarMonitor                    # noqa: E402
@@ -55,7 +56,7 @@ class SimCar:
         # the tag sits on the car's front, car.CAR_CENTER_BACK tag widths ahead of the turning centre
         tx = self.x + car.CAR_CENTER_BACK * 80 * math.cos(math.radians(self.h))
         ty = self.y + car.CAR_CENTER_BACK * 80 * math.sin(math.radians(self.h))
-        for tag, x, y, angle, size in ((21, 1050, 180, -90, 90), (31, 640, 360, 0, 90), (11, tx, ty, self.h, 80)):    # car last: on top
+        for tag, x, y, angle, size in ((car.GOAL_ID, 1050, 180, -90, 90), (31, 640, 360, 0, 90), (11, tx, ty, self.h, 80)):    # car last: on top
             m = cv2.copyMakeBorder(cv2.aruco.generateImageMarker(d, tag, size), 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255)
             M = cv2.getRotationMatrix2D((m.shape[1] / 2, m.shape[0] / 2), -(angle + 90), 1.0)
             M[:, 2] += (x - m.shape[1] / 2, y - m.shape[0] / 2)
@@ -76,6 +77,7 @@ def main():
     ap.add_argument("--camera", type=int, help="OpenCV number of the camera that watches the car")
     ap.add_argument("--timeout", type=float, default=90.0)
     ap.add_argument("--sim", action="store_true")
+    ap.add_argument("--goal", type=int, default=21, help="tag to drive to: 21 meeting point, 25 station")
     ap.add_argument("--no-gui", action="store_true")
     args = ap.parse_args()
     if args.sim:

@@ -16,6 +16,7 @@ TAGS = [  # id, side of the black square (mm), role.  1x robots, 2x places, 3x o
     (33, 120, "OBSTACLE"),
     (41, 150, "REFERENCE, flat, in view of camera 1 (arrow up = same way as tag 42)"),
     (42, 150, "REFERENCE, flat, in view of camera 2 (arrow up = same way as tag 41)"),
+    (25, 120, "CAR STATION (where the car waits for the next cube)"),
 ]
 
 
