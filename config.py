@@ -141,3 +141,6 @@ GRAB_HEIGHT_OFFSET = 0.0     # metres; - = lower
 PARK_NEAR_ROW = 330          # tag this low in the 480-row wrist picture = just below the gripper
 PARK_LAST_M = 0.18           # then drive this much further so that the LeKiwi is over it
 PARK_MAX_TRAVEL_M = 0.8
+
+# ---- Relay (relay.py) ----
+CUBE_NEAR_TAG = 4.0          # the red cube counts as "on the car" within this many tag widths of the car's tag

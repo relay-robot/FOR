@@ -85,3 +85,16 @@ The camera may be moved between runs, not during one.
   together when a command starts.
 - A wire across the LeKiwi tag is tolerated by a second detection pass; a covered tag is not.
 - Starting the ACT policy after docking is not included.
+
+## Relay: car and LeKiwi together
+
+`relay.py` drives the pink car to tag 21 (`car_drive.py`, using the car's own planner in `../path_planning_robot`),
+waits until the LeKiwi's camera sees the car standing still with the red cube, then starts the mission.
+
+```
+.venv\Scripts\python relay.py --car-cam N          # N = the second camera
+.venv\Scripts\python relay.py --skip-car --check   # only test the hand-over, nothing moves
+```
+
+Tags (print with `make_tags.py`): 11 car, 12 LeKiwi, 21 meeting point, 22 box, 23 inside the box, 24 parking,
+31-33 obstacles, 41/42 camera references. The car must be on the `rccar` 2.4 GHz hotspot.

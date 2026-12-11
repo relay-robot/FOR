@@ -333,6 +333,7 @@ def main():
     from robot import RealRobot
     robot, cap, gui = RealRobot(), None, Gui(True)
     state, flip, face_turn = args.start, None, None
+    failed = False
     try:
         if state != "DOCK":
             cap = open_camera()
@@ -423,14 +424,18 @@ def main():
                 state = "DONE"
         print("== DONE")
     except Stop as why:
+        failed = True
         print("STOPPED in", state, "-", why)
     except KeyboardInterrupt:
+        failed = True
         print("interrupted in", state)
     finally:
         robot.close()                                # wheels off, arm keeps holding
         if cap is not None:
             cap.release()
         cv2.destroyAllWindows()
+    if failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
