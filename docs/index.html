@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cart to Box: a two-robot pick and delivery system</title>
+<style>
+  :root { --bg:#f6f4ef; --fg:#1d1f23; --soft:#5c616b; --card:#fff; --line:#e2ddd2; --accent:#b92c45; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14161a; --fg:#e8e6e1; --soft:#a0a5af; --card:#1c1f25; --line:#2c3038; --accent:#ff6b81; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui, "Segoe UI", sans-serif; }
+  main, header, nav div { max-width:880px; margin:0 auto; padding-left:20px; padding-right:20px; }
+  header { padding-top:56px; padding-bottom:8px; }
+  nav { position:sticky; top:0; background:var(--bg); border-bottom:1px solid var(--line); }
+  nav div { display:flex; flex-wrap:wrap; gap:4px 18px; padding-top:10px; padding-bottom:10px; font-size:.92rem; }
+  nav a { text-decoration:none; }
+  main { padding-bottom:90px; }
+  h1 { font-size:2.2rem; line-height:1.2; margin:0 0 12px; }
+  h2 { font-size:1.45rem; margin:56px 0 12px; scroll-margin-top:60px; }
+  h3 { font-size:1.12rem; margin:28px 0 6px; }
+  p.lead { color:var(--soft); font-size:1.12rem; margin-top:0; }
+  figure { margin:24px 0; }
+  img { width:100%; height:auto; border-radius:10px; border:1px solid var(--line); display:block; }
+  figcaption { color:var(--soft); font-size:.92rem; margin-top:6px; }
+  .scroll { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); font-size:.95rem; }
+  td, th { text-align:left; vertical-align:top; padding:8px 12px; border-bottom:1px solid var(--line); }
+  .flow { display:flex; flex-wrap:wrap; gap:8px; padding:0; list-style:none; counter-reset:s; }
+  .flow li { counter-increment:s; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 14px; }
+  .flow li::before { content:counter(s); color:var(--accent); font-weight:700; margin-right:8px; }
+  pre { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px; overflow-x:auto; font-size:.88rem; line-height:1.45; }
+  code { font-family:ui-monospace, Consolas, monospace; font-size:.92em; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Cart to Box: a two-robot pick and delivery system</h1>
+  <p class="lead">A pink cart plans its own path and carries a red cube. A LeKiwi mobile base with an SO-101 arm
+  finds the cart wherever it stops, picks up the cube, takes it across the table, drops it into a box and parks.</p>
+</header>
+<nav><div>
+  <a href="#system">System</a><a href="#cart">Pink cart</a><a href="#drive">Driving</a><a href="#pick">Picking</a>
+  <a href="#drop">Drop and park</a><a href="#learn">Learned policies</a><a href="#lessons">What went wrong</a>
+  <a href="#status">Status</a><a href="#run">Run it</a>
+</div></nav>
+<main>
+
+  <figure>
+    <img src="img/table_edge.jpg" alt="The table: LeKiwi at the far end, the pink cart with the red cube at the near end, table edge outlined in red">
+    <figcaption>The set-up as the driving camera sees it. LeKiwi (top), pink cart with the cube (bottom left). The red
+    line is the table edge found by the program.</figcaption>
+  </figure>
+
+  <h2 id="system">System</h2>
+  <div class="scroll"><table>
+    <tr><th>Part</th><th>Role</th></tr>
+    <tr><td>Pink cart</td><td>Two-wheel ESP32 car that carries the cube. Driven over Wi-Fi.</td></tr>
+    <tr><td>LeKiwi + SO-101 arm</td><td>Three omni wheels and a 6-joint arm on one serial bus.</td></tr>
+    <tr><td>USB camera</td><td>Fixed view of the table. Reads the ArUco tags for driving.</td></tr>
+    <tr><td>Wrist camera</td><td>On the gripper. Final aiming for the grab and the drop.</td></tr>
+    <tr><td>RealSense D435i</td><td>Colour and depth. Second view for the policies, and 3D search for the cube.</td></tr>
+    <tr><td>ArUco tags (4x4)</td><td>10: cart. 2: LeKiwi. 3: box. 4: parking spot.</td></tr>
+  </table></div>
+  <p>The LeKiwi mission is one state machine:</p>
+  <ol class="flow">
+    <li>Dock</li><li>Pick</li><li>Turn back</li><li>Drive to the box</li><li>Face it</li><li>Drop</li><li>Park</li>
+  </ol>
+
+  <h2 id="cart">The pink cart's path planning</h2>
+  <p>A camera looks down at the cart and the tags. Each frame:</p>
+  <ul>
+    <li>Obstacle tags are drawn into a grid map, grown by a safety margin, and filtered over time.</li>
+    <li>A* finds a route to the goal tag. Cells near obstacles cost more, and a "stickiness" cost stops the route
+      flipping from one side to the other. The path is then straightened.</li>
+    <li>A pure-pursuit controller with PID heading control chases a point ahead on the path, with compensation for
+      about 0.15 s of camera and Wi-Fi delay.</li>
+    <li>Left and right motor speeds go to the cart as UDP messages. The cart stops by itself if they stop arriving.</li>
+  </ul>
+
+  <h2 id="drive">LeKiwi: finding the cart and driving</h2>
+  <ul>
+    <li><b>Camera at an angle.</b> Each tag's 3D pose is computed from its four corners, so everything can be placed on
+      a top-down map even though the camera is not overhead.</li>
+    <li><b>Table edges.</b> The grey table top is segmented, cut at its wooden edge strip, and treated as walls.</li>
+    <li><b>Planning.</b> A* on the map, based on the cart's planner. The base slides without turning, so the camera
+      keeps seeing the tag on its back.</li>
+    <li><b>Teach and repeat.</b> The picking pose is shown once by hand and saved relative to the cart. The cart can
+      then stop anywhere.</li>
+    <li><b>Blind turn.</b> In the picking pose the arm hides the LeKiwi's tag, so the last turn is measured with the
+      wheels. A short calibration found the wheels over-report turns by about 15%.</li>
+  </ul>
+
+  <h2 id="pick">Picking the cube: depth and inverse kinematics</h2>
+  <p>This method is scripted, not learned.</p>
+  <ol>
+    <li><b>Look down</b> with the wrist camera and find the red blob.</li>
+    <li><b>If it is not in view, ask the RealSense.</b> The red pixels and their depth give the cube's 3D position.
+      The arm then visits seven known poses, opening and closing the gripper at each: only the gripper changes in the
+      picture, so depth gives its position too, with no marker. A Kabsch fit of those seven pairs gives
+      <code>arm = R · camera + t</code> (rejected above 3 cm error), and the cube converts into a pan angle and reach.</li>
+    <li><b>Servo.</b> Pan and reach are adjusted until the cube sits where it sat in the wrist picture during human
+      demonstrations at the same height. Inverse kinematics turns reach and height into joint angles, and the wrist
+      rotates to line up with the cube.</li>
+    <li><b>Descend</b> in small steps, re-centring each time, until the cube looks as big as at the demonstration
+      grabs. Close, lift, and check that the cube is holding the fingers apart.</li>
+  </ol>
+  <figure>
+    <img src="img/grab_steps.jpg" alt="Wrist camera: cube not in view, then centred, then close below the gripper">
+    <figcaption>One grab from the wrist camera. Yellow cross: target. Green circle: cube.</figcaption>
+  </figure>
+
+  <h2 id="drop">Drop and park</h2>
+  <ul>
+    <li>LeKiwi turns back until the camera sees its tag, drives toward tag 3 and turns the arm to face it. Tag
+      positions are remembered from the start, because the arm can hide them later.</li>
+    <li>The arm looks down into the box. The wrist camera finds the tag inside and the pan and reach are corrected,
+      with the pixel response measured on the spot, before the gripper opens.</li>
+    <li>For parking, LeKiwi drives onto tag 4. If the fixed camera loses it, the wrist camera takes over.</li>
+  </ul>
+
+  <h2 id="learn">Learned policies</h2>
+  <p>Demonstrations were collected by teleoperating the arm: first 48 episodes with the wrist camera only, then 57
+  with two cameras while moving both the base and the cart.</p>
+  <div class="scroll"><table>
+    <tr><th>Model</th><th>Data</th><th>Training</th><th>Final loss</th></tr>
+    <tr><td>ACT</td><td>48 episodes, wrist</td><td>40k steps, batch 16</td><td>0.070</td></tr>
+    <tr><td>ACT</td><td>57 episodes, two cameras</td><td>20k steps, batch 32, about 62 min on an H100</td><td>0.079</td></tr>
+    <tr><td><a href="https://github.com/00PrabalK00/wren">Wren</a></td><td>57 episodes, two cameras</td><td>7.5k steps, batch 128, 20 min on an H100</td><td>0.007</td></tr>
+    <tr><td>Wren, pauses removed</td><td>same</td><td>4k more steps, batch 64, 12.5 min</td><td>0.008</td></tr>
+  </table></div>
+  <p>Wren is a small flow-matching policy (DINOv2 image encoder, transformer trunk, diffusion-transformer action
+  head). To use a fast GPU well, all video frames were decoded once and kept in GPU memory. Run as a CUDA graph on a
+  laptop RTX 5060, one prediction takes 26 ms instead of 112 ms.</p>
+  <p>On its own training frames, Wren's predictions were within about 1° per joint of the demonstrations. That checks
+  that it learned the data and loads correctly; it is not a success rate on the robot.</p>
+
+  <h2 id="lessons">What went wrong, and what we changed</h2>
+  <figure>
+    <img src="img/hover.jpg" alt="Two demonstration wrist views with a large cube, and the policy's view hovering with a small cube">
+    <figcaption>Left and middle: demonstrations at the moment of grasping. Right: the policy stopped above the cube.</figcaption>
+  </figure>
+  <div class="scroll"><table>
+    <tr><th>Problem</th><th>Cause</th><th>Change</th></tr>
+    <tr><td>Far cubes were missed by the first policy</td><td>Only 7 of 48 demonstrations grasped far from the base</td><td>Collected new data with more varied positions</td></tr>
+    <tr><td>Policy stood still</td><td>38% of demonstration frames show no motion, and the policy has no memory</td><td>Removed the pauses and retrained</td></tr>
+    <tr><td>Arm jittered</td><td>Each re-plan started from scratch</td><td>Enabled plan continuation: the jump at each switch went from 8.6° to 0°</td></tr>
+    <tr><td>Vision weights silently not loaded</td><td>Layer names differ between library versions</td><td>Load every weight or stop with an error</td></tr>
+    <tr><td>Policy hovered above the cube</td><td>Likely learned pauses and differences between the two computers' set-ups</td><td>Added the depth and kinematics grab</td></tr>
+    <tr><td>Cameras swapped after replugging</td><td>Camera numbers are not stable</td><td>Select cameras by device name</td></tr>
+  </table></div>
+
+  <h2 id="status">Status</h2>
+  <div class="scroll"><table>
+    <tr><th>Part</th><th>On the real robot</th></tr>
+    <tr><td>Docking at the cart</td><td>Worked</td></tr>
+    <tr><td>Depth and kinematics grab</td><td>Picked up the cube</td></tr>
+    <tr><td>Drive to the box and drop sequence</td><td>Ran to completion</td></tr>
+    <tr><td>Parking on tag 4</td><td>Implemented, not yet verified</td></tr>
+    <tr><td>Learned policy pick</td><td>Not reliable; the final models are largely untested</td></tr>
+  </table></div>
+  <p>We did not measure success rates over repeated trials.</p>
+  <p><b>Limits:</b> the blind turns cannot be stopped from the keyboard; tag sizes, focal length and arm link lengths
+  are estimates; colour detection assumes a red cube, a pink cart top and a grey table.</p>
+
+  <h2 id="run">Run it</h2>
+  <pre><code>powershell -ExecutionPolicy Bypass -File setup_env.ps1
+.venv\Scripts\python dock.py calibrate      # once: tag direction and turning centre
+.venv\Scripts\python dock.py teach          # once: show the picking pose
+.venv\Scripts\python mission.py --grab ik   # the whole mission
+.venv\Scripts\python mission.py --policy CHECKPOINT_FOLDER   # with a learned policy</code></pre>
+  <div class="scroll"><table>
+    <tr><th>File</th><th>What it does</th></tr>
+    <tr><td><code>mission.py</code></td><td>State machine, drop and park</td></tr>
+    <tr><td><code>dock.py</code>, <code>vision.py</code>, <code>planner.py</code></td><td>Tags, map, table edges, path planning, docking</td></tr>
+    <tr><td><code>grab.py</code>, <code>rs_guide.py</code></td><td>Kinematics grab and RealSense search</td></tr>
+    <tr><td><code>policy.py</code></td><td>Runs ACT or Wren on the arm</td></tr>
+    <tr><td><code>training/train_fast.py</code></td><td>GPU trainer for Wren</td></tr>
+  </table></div>
+</main>
+</body>
+</html>
