@@ -1,7 +1,10 @@
 """LeKiwi on the serial bus: base velocity commands, arm hold / move. Motors 1-6 arm, 7-9 wheels."""
+import logging
 import time
 
 from config import ARM_MAX_STEP_DEG, PORT, ROBOT_ID, WHEEL_DIAMETER_M
+
+logging.getLogger("lerobot.robots.utils").setLevel(logging.ERROR)   # "goal position clamped" spam
 
 JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper")
 _WHEEL_SCALE = WHEEL_DIAMETER_M / 0.10      # LeRobot assumes 0.10 m wheels
