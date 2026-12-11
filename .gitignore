@@ -5,3 +5,4 @@ logs/
 drop_seen.json
 *.mp4
 top_reference.png
+!docs/media/*.mp4
